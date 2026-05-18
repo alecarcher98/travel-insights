@@ -1,0 +1,251 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String                @id @default(cuid())
+  clerkId      String                @unique
+  email        String
+  displayName  String?
+  createdAt    DateTime              @default(now())
+  profile      TravelProfile?
+  favorites    FavoriteDestination[]
+  trips        Trip[]
+  moodboards   Moodboard[]
+  groupMembers GroupMember[]
+  priceAlerts  PriceAlert[]
+}
+
+model TravelProfile {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quizCompletedAt DateTime?
+  budgetMin       Int?
+  budgetMax       Int?
+  tripLengthDays  Int?
+  travelStyles    String[]
+  pace            String?
+  personalityType String?
+}
+
+model Country {
+  id           String        @id @default(cuid())
+  iso2         String        @unique
+  name         String
+  region       String
+  lat          Float
+  lng          Float
+  imageUrl     String?
+  travelStyles String[]
+  destinations Destination[]
+}
+
+model Destination {
+  id          String                @id @default(cuid())
+  countryId   String
+  country     Country               @relation(fields: [countryId], references: [id], onDelete: Cascade)
+  city        String
+  slug        String                @unique
+  description String?
+  iataCode    String?
+  travelStyles String[]
+  lat         Float?
+  lng         Float?
+  imageUrl    String?
+  favorites   FavoriteDestination[]
+  seasonData  SeasonSnapshot[]
+  trips       Trip[]
+
+  @@index([countryId])
+}
+
+model FavoriteDestination {
+  userId        String
+  destinationId String
+  createdAt     DateTime    @default(now())
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  destination   Destination @relation(fields: [destinationId], references: [id], onDelete: Cascade)
+
+  @@id([userId, destinationId])
+}
+
+model SeasonSnapshot {
+  id            String      @id @default(cuid())
+  destinationId String
+  destination   Destination @relation(fields: [destinationId], references: [id], onDelete: Cascade)
+  month         Int
+  avgTempC      Float?
+  rainfallMm    Float?
+  crowdScore    Int?
+  priceIndex    Float?
+  eventTags     String[]
+
+  @@unique([destinationId, month])
+  @@index([destinationId])
+}
+
+model Trip {
+  id            String       @id @default(cuid())
+  userId        String
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String
+  destinationId String?
+  destination   Destination? @relation(fields: [destinationId], references: [id])
+  startDate     DateTime?
+  endDate       DateTime?
+  status        String       @default("draft")
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  items         TripItem[]
+  budget        Budget?
+  savingsPlan   SavingsPlan?
+  itineraries   Itinerary[]
+
+  @@index([userId])
+}
+
+model TripItem {
+  id         String  @id @default(cuid())
+  tripId     String
+  trip       Trip    @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  type       String
+  label      String?
+  provider   String?
+  externalId String?
+  payload    Json
+  cost       Decimal @db.Decimal(10, 2)
+  currency   String  @default("GBP")
+  sortOrder  Int     @default(0)
+
+  @@index([tripId])
+}
+
+model Budget {
+  id          String  @id @default(cuid())
+  tripId      String  @unique
+  trip        Trip    @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  totalTarget Decimal @db.Decimal(10, 2)
+  breakdown   Json
+  currency    String  @default("GBP")
+}
+
+model SavingsPlan {
+  id            String                @id @default(cuid())
+  tripId        String                @unique
+  trip          Trip                  @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  monthlyAmount Decimal               @db.Decimal(10, 2)
+  targetDate    DateTime?
+  milestones    SavingsMilestone[]
+  contributions SavingsContribution[]
+}
+
+model SavingsMilestone {
+  id            String      @id @default(cuid())
+  savingsPlanId String
+  savingsPlan   SavingsPlan @relation(fields: [savingsPlanId], references: [id], onDelete: Cascade)
+  label         String
+  targetAmount  Decimal     @db.Decimal(10, 2)
+  reachedAt     DateTime?
+
+  @@index([savingsPlanId])
+}
+
+model SavingsContribution {
+  id            String      @id @default(cuid())
+  savingsPlanId String
+  savingsPlan   SavingsPlan @relation(fields: [savingsPlanId], references: [id], onDelete: Cascade)
+  amount        Decimal     @db.Decimal(10, 2)
+  note          String?
+  createdAt     DateTime    @default(now())
+
+  @@index([savingsPlanId])
+}
+
+model PriceAlert {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tripId      String?
+  alertType   String
+  origin      String?
+  destination String?
+  threshold   Decimal   @db.Decimal(10, 2)
+  currency    String    @default("GBP")
+  active      Boolean   @default(true)
+  lastChecked DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model Moodboard {
+  id        String         @id @default(cuid())
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String         @default("My moodboard")
+  createdAt DateTime       @default(now())
+  pins      MoodboardPin[]
+
+  @@index([userId])
+}
+
+model MoodboardPin {
+  id            String     @id @default(cuid())
+  moodboardId   String
+  moodboard     Moodboard  @relation(fields: [moodboardId], references: [id], onDelete: Cascade)
+  destinationId String?
+  imageUrl      String?
+  note          String?
+  createdAt     DateTime   @default(now())
+
+  @@index([moodboardId])
+}
+
+model Group {
+  id         String        @id @default(cuid())
+  name       String
+  inviteCode String        @unique
+  createdAt  DateTime      @default(now())
+  members    GroupMember[]
+  votes      GroupVote[]
+}
+
+model GroupMember {
+  id       String   @id @default(cuid())
+  groupId  String
+  userId   String
+  role     String   @default("member")
+  group    Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+}
+
+model GroupVote {
+  id            String   @id @default(cuid())
+  groupId       String
+  userId        String
+  destinationId String?
+  budgetAmount  Decimal? @db.Decimal(10, 2)
+  group         Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now())
+
+  @@index([groupId])
+}
+
+model Itinerary {
+  id          String   @id @default(cuid())
+  tripId      String
+  trip        Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  days        Json
+  aiGenerated Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([tripId])
+}
